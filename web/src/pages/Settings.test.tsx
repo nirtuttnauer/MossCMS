@@ -13,7 +13,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(gql).mockResolvedValue({ auditLog: [{ action: 'Saved entry' }] })
-  vi.mocked(rest).mockImplementation(async path => path === '/api/tokens' ? [token] : { endpoints: [{ id: 'hook', url: 'https://frontend.test/events', enabled: true }], deliveries: [] })
+  vi.mocked(rest).mockImplementation(async path => path === '/api/tokens' ? [token] : path === '/auth/security' ? { twoFactor: false, recoveryCodesLeft: 0, passkeys: [] } : { endpoints: [{ id: 'hook', url: 'https://frontend.test/events', enabled: true }], deliveries: [] })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 

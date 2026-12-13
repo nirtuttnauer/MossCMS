@@ -250,6 +250,10 @@ Use the provider's discovery document URL and enable `openid email profile` scop
 
 Create the first account locally. Existing users connect their provider in **Settings** while signed in. New users follow a matching email invitation and choose their provider. Matching emails never silently link existing accounts. OAuth state is validated; OIDC additionally validates ID-token signature, issuer, audience, nonce, and uses PKCE. Provider credentials and real provider callbacks must be configured on your own instance.
 
+## Two-step sign-in and passkeys
+
+In **Settings → Sign-in security**, each account can turn on two-step sign-in with an authenticator app (RFC 6238 codes, ten single-use recovery codes) and add passkeys. With two-step sign-in on, a password, a recovery link, or a provider sign-in asks for a code before the session starts. A passkey signs in with the device's fingerprint, face, or PIN and skips the code step. An operator can turn two-step sign-in off for a lost phone with `python -m app.cli reset-two-factor --email person@example.com`. See [two-step sign-in and passkeys](docs/two-step-sign-in.md).
+
 ## Define data
 
 Create a type with key `article` and a field definition such as:
@@ -510,6 +514,7 @@ If an older bypass setup left the workspace without members, recover only that w
 | Understand publishing and scheduling guarantees | [Publication contract](docs/publication-contract.md) |
 | Work with Markdown, images, or storage limits | [Markdown](docs/markdown.md), [images](docs/images.md) |
 | Configure provider sign-in or publication callbacks | [OAuth setup](docs/oauth-setup.md), [webhook protocol](docs/webhooks.md) |
+| Turn on two-step sign-in or passkeys | [Two-step sign-in and passkeys](docs/two-step-sign-in.md) |
 | Build a frontend or inspect SEO findings | [Example website](example-site/README.md), [SEO audit](docs/seo-audit.md) |
 | Stream delivery content or evaluate capacity and cost | [Typed delivery client](docs/delivery-client.md), [benchmark guide](docs/benchmarks/README.md), [measured results](docs/benchmarks/RESULTS-2026-10-12.md) |
 | Read the REST delivery contract | [OpenAPI reference](docs/rest-openapi.md), [openapi.json](api/openapi.json) |

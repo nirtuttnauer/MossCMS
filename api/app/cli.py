@@ -25,7 +25,17 @@ def main():
     parser = argparse.ArgumentParser(description="MossCMS operator tools")
     parser.add_argument(
         "command",
-        choices=["serve", "migrate", "reindex", "reset-password", "claim-workspace", "seed", "export", "import"],
+        choices=[
+            "serve",
+            "migrate",
+            "reindex",
+            "reset-password",
+            "reset-two-factor",
+            "claim-workspace",
+            "seed",
+            "export",
+            "import",
+        ],
     )
     parser.add_argument("--email")
     parser.add_argument("--project")
@@ -101,6 +111,18 @@ def main():
                 raw, _ = issue_token(session, "reset", days=1, user_id=user.id, email=user.email)
                 audit(session, None, "operator", "account.recovery.issue", userId=user.id)
                 print(settings.public_url.rstrip("/") + "/#reset/" + raw)
+        elif args.command == "reset-two-factor":
+            if not args.email:
+                parser.error("--email is required")
+            from .mfa import disable
+
+            with factory.begin() as session:
+                user = session.scalar(select(User).where(User.email == args.email.strip().lower()))
+                if not user:
+                    parser.error("Account not found")
+                disable(user)
+                audit(session, None, "operator", "account.two_factor.reset", userId=user.id)
+                print("Two-step sign-in is off for " + user.email + ". Passkeys were kept.")
         elif args.command == "reindex":
             if not args.project:
                 parser.error("--project is required; reindexing is limited to one workspace")

@@ -121,6 +121,7 @@ The route table is generated from the FastAPI router by `api/scripts/classify_ro
 | DELETE | `/api/team/{user_id}` | private |
 | DELETE | `/api/tokens/{token_id}` | private |
 | DELETE | `/api/webhooks/{id}` | private |
+| DELETE | `/auth/passkeys/{passkey_id}` | private |
 | GET | `/` | private |
 | GET | `/api/migration/limits` | private |
 | GET | `/api/team` | private |
@@ -129,6 +130,7 @@ The route table is generated from the FastAPI router by `api/scripts/classify_ro
 | GET | `/auth/me` | private |
 | GET | `/auth/oauth/{provider}/callback` | private |
 | GET | `/auth/oauth/{provider}/start` | private |
+| GET | `/auth/security` | private |
 | GET | `/auth/status` | private |
 | GET | `/delivery/entries` | public |
 | GET | `/delivery/entries/{id}` | public |
@@ -175,9 +177,18 @@ The route table is generated from the FastAPI router by `api/scripts/classify_ro
 | POST | `/api/webhooks` | private |
 | POST | `/auth/accept` | private |
 | POST | `/auth/login` | private |
+| POST | `/auth/login/mfa` | private |
 | POST | `/auth/logout` | private |
 | POST | `/auth/oauth/{provider}/link` | private |
+| POST | `/auth/passkey/login` | private |
+| POST | `/auth/passkey/options` | private |
+| POST | `/auth/passkeys` | private |
+| POST | `/auth/passkeys/options` | private |
 | POST | `/auth/setup` | private |
+| POST | `/auth/totp/disable` | private |
+| POST | `/auth/totp/enable` | private |
+| POST | `/auth/totp/recovery-codes` | private |
+| POST | `/auth/totp/setup` | private |
 | POST | `/delivery/graphql` | public |
 | POST | `/graphql` | private |
 <!-- moss-route-classification:end -->
