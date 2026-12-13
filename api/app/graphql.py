@@ -15,8 +15,12 @@ from .seo import SeoReport, audit_records
 from .images import RASTER_MIMES
 from .media_links import media_url
 from .models import Asset, Audit, ContentType, Entry, Membership, Revision, SchemaRevision
-from .schema import image_asset_ids, public_fields, reference_targets
+from .schema import LOCALE, image_asset_ids, public_fields, reference_targets
 from .security import CmsError, audit, require
+from .translations import translation_coverage
+
+# Private key carried in generated object data. Field names start with a letter, so it cannot collide.
+FALLBACK_KEY = "_fallbackLocale"
 
 
 class SafeSchema(strawberry.Schema):
@@ -483,6 +487,11 @@ class Query:
         return cast(JSON, [release_dict(c["session"], row) for row in rows])
 
     @strawberry.field
+    def translation_coverage(self, info: strawberry.Info, type_key: str, locale: str, first: int = 50) -> JSON:
+        c = info.context
+        return cast(JSON, translation_coverage(c["session"], c, type_key, locale, first))
+
+    @strawberry.field
     def audit_log(self, info: strawberry.Info, first: int = 50) -> JSON:
         c = info.context
         require(c, "admin")
@@ -807,9 +816,12 @@ def cached_generated_schema(definitions: tuple[tuple[str, str], ...], delivery: 
             return list[field_type(f["item"], name + "Item") | None]  # type: ignore[misc]
         return object_type(f["fields"], name + "Object")
 
-    def value(f, raw, info, typ, locale="en"):
+    def value(f, raw, info, typ, locale="en", fallback=None):
         if f.get("localized") and isinstance(raw, dict):
-            raw = raw.get(locale)
+            chosen = raw.get(locale)
+            if fallback is not None and fallback != locale and (chosen is None or chosen == ""):
+                chosen = raw.get(fallback)
+            raw = chosen
         if raw is None:
             return None
         kind = f["type"]
@@ -819,12 +831,12 @@ def cached_generated_schema(definitions: tuple[tuple[str, str], ...], delivery: 
         if kind == "enum":
             return typ(raw)
         if kind == "object":
-            return typ(_data=raw)
+            return typ(_data={**raw, FALLBACK_KEY: fallback} if fallback and isinstance(raw, dict) else raw)
         if kind == "list":
             inner = typ.__args__[0]
             if hasattr(inner, "__args__"):
                 inner = inner.__args__[0]
-            return [value(f["item"], item, info, inner, locale) for item in raw]
+            return [value(f["item"], item, info, inner, locale, fallback) for item in raw]
         if kind == "reference":
             try:
                 entry = content.get_entry(c["session"], c, raw)
@@ -844,7 +856,7 @@ def cached_generated_schema(definitions: tuple[tuple[str, str], ...], delivery: 
     def make_field(f, typ):
         def resolver(self, info: strawberry.Info, locale: str = "en"):
             raw = self._data.get(f["name"])
-            return value(f, raw, info, typ, locale)
+            return value(f, raw, info, typ, locale, self._data.get(FALLBACK_KEY))
 
         resolver.__annotations__["return"] = typ | None
         return strawberry.field(resolver=resolver, name=f["name"])
@@ -873,11 +885,22 @@ def cached_generated_schema(definitions: tuple[tuple[str, str], ...], delivery: 
         return strawberry.type(type(name, (), attrs))
 
     def make_list(key, typ):
-        def resolver(self, info: strawberry.Info, first: int = 20, after: str | None = None, locale: str = "en"):
+        def resolver(
+            self,
+            info: strawberry.Info,
+            first: int = 20,
+            after: str | None = None,
+            locale: str = "en",
+            fallback_locale: str | None = None,
+        ):
             c = info.context
+            if fallback_locale is not None and not LOCALE.fullmatch(fallback_locale):
+                raise CmsError("Use a valid locale code.")
             page = content.entry_page(c["session"], c, key, first=first, after=after, include_total=False)
+            extra = {FALLBACK_KEY: fallback_locale} if fallback_locale else {}
             return [
-                typ(_data={**row["data"], "_entryId": row["id"], "_entrySlug": row["slug"]}) for row in page["nodes"]
+                typ(_data={**row["data"], "_entryId": row["id"], "_entrySlug": row["slug"], **extra})
+                for row in page["nodes"]
             ]
 
         resolver.__annotations__["return"] = list[typ]  # type: ignore[valid-type]

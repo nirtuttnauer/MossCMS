@@ -343,6 +343,8 @@ query {
 }
 ```
 
+A localized field returns null when its `locale` has no value. Pass `fallbackLocale` on the list to read a missing or empty value from another locale instead, for example `allCmsArticle(fallbackLocale: "en") { title(locale: "he") }`. REST delivery takes the same `fallbackLocale` parameter next to `locale`. Editors can list entries that still lack a translation with the editorial `translationCoverage(typeKey: "article", locale: "he")` query.
+
 Use the generic connection for pagination, sorting, search, and exact scalar field filters:
 
 ```graphql
