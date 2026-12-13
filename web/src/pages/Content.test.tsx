@@ -156,7 +156,7 @@ test('validation errors appear beside fields and in error summary with focus jum
 
   const titleLink = screen.getByRole('link', { name: 'title is required.' })
   fireEvent.click(titleLink)
-  const titleInput = screen.getByLabelText(/^title \*/)
+  const titleInput = screen.getByLabelText(/^Title \*/)
   expect(document.activeElement).toBe(titleInput)
 
   fireEvent.change(titleInput, { target: { value: 'My Post Title' } })
@@ -344,7 +344,7 @@ test('publishing URL impact follows homepage canonical paths', async () => {
   fireEvent.change(screen.getByLabelText(/^Slug/), { target: { value: 'welcome' } })
   fireEvent.click(screen.getByRole('button', { name: /^Immediate publication/ }))
   expect(screen.queryByText(/Publishing changes the public URL/)).toBeNull()
-  fireEvent.change(screen.getByLabelText('kind'), { target: { value: 'page' } })
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'page' } })
   expect(screen.getByText(/Publishing changes the public URL/).textContent).toContain('from / to /welcome')
 })
 
@@ -424,7 +424,7 @@ test('a hebrew title suggests the normalized slug', async () => {
   const { EntryEditor } = await import('./EntryEditor')
   vi.mocked(gql).mockImplementation(async () => ({ entries: { nodes: [] }, assets: [] }))
   render(<EntryEditor entry={null} initialType="article" types={types} editable onClose={vi.fn()} onSaved={vi.fn()} />)
-  fireEvent.change(screen.getByLabelText(/^title/), { target: { value: 'מדריך התקנה' } })
+  fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'מדריך התקנה' } })
   const slugInput = screen.getByLabelText(/^Slug/) as HTMLInputElement
   expect(slugInput.value).toBe('מדריך-התקנה')
   fireEvent.change(slugInput, { target: { value: 'React במובייל 2026' } })

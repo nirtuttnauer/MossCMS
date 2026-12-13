@@ -68,6 +68,19 @@ describe('FieldBuilder interactions', () => {
   })
 })
 
+it('edits a display label next to the field name and clears it when emptied', () => {
+  const change = vi.fn()
+  render(<FieldBuilder value={[{ name: 'seoTitle', type: 'text' }]} onChange={change} types={noTypes} />)
+  const input = screen.getByLabelText('Display label for seoTitle') as HTMLInputElement
+  expect(input.placeholder).toBe('Seo title')
+  fireEvent.change(input, { target: { value: 'Search title' } })
+  expect(change).toHaveBeenLastCalledWith([{ name: 'seoTitle', type: 'text', label: 'Search title' }])
+  cleanup()
+  render(<FieldBuilder value={[{ name: 'seoTitle', type: 'text', label: 'Search title' }]} onChange={change} types={noTypes} />)
+  fireEvent.change(screen.getByLabelText('Display label for seoTitle'), { target: { value: '' } })
+  expect(change.mock.lastCall?.[0][0].label).toBeUndefined()
+})
+
 it('explains invalid and duplicate inline enum edits', () => {
   render(<FieldBuilder value={[{ name: 'choices', type: 'enum', options: ['One', 'One', 'bad choice'] }]} types={[]} onChange={vi.fn()} />)
   expect(screen.getAllByRole('alert')).toHaveLength(3)

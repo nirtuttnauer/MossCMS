@@ -32,6 +32,14 @@ export const FIELD_TYPES: FieldTypeMeta[] = [
 export function metaFor(type: string): FieldTypeMeta {
   return FIELD_TYPES.find(m => m.type === type) || FIELD_TYPES[0];
 }
+// Turns a machine field name into a display label: seoTitle -> "Seo title", parent_slug -> "Parent slug".
+// Acronyms keep their case (seoURL -> "Seo URL"); names without Latin case boundaries are left as they are.
+export function humanizeFieldName(name: string): string {
+  const words = name.replace(/_+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const text = words.map((word, index) => index === 0 || /^[A-Z0-9]+$/.test(word) ? word : word.toLowerCase()).join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 export const NAME_RE = /^[a-z][a-zA-Z0-9_]{0,59}$/;
 export const ENUM_RE = /^[A-Za-z][A-Za-z0-9_]{0,50}$/;
 export const RESERVED = new Set(['id', 'slug', 'status', 'version', 'updatedAt', '_data']);
