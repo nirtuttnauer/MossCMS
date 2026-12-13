@@ -321,7 +321,10 @@ def update_draft(session: Session, identity: dict[str, Any], arguments: Mapping[
     record = load_entry(session, identity, arguments["id"])
     if record.status == "deleted":
         raise CmsError("Entry not found.", "NOT_FOUND")
-    type_key = session.get(ContentType, record.type_id).key
+    definition = session.get(ContentType, record.type_id)
+    if definition is None:
+        raise CmsError("Entry not found.", "NOT_FOUND")
+    type_key = definition.key
     slug = arguments.get("slug", record.slug)
     document = save_draft(
         session,
