@@ -4,6 +4,7 @@ import { gql, type Entry } from '../lib/api'
 import { Content } from './Content'
 import { Types } from './Types'
 import { PublicationQueue } from './PublicationQueue'
+import { EntryEditor } from './EntryEditor'
 
 vi.mock('../lib/api', async original => ({ ...await original<typeof import('../lib/api')>(), gql: vi.fn() }))
 const types = [{ id: 'article-type', key: 'article', name: 'Articles', version: 1, fields: [{ name: 'title', type: 'text', required: true }] }]
@@ -56,4 +57,80 @@ test('publication editing uses the same page and returns to the queue', async ()
   expect(screen.queryByRole('button', { name: 'Refresh queue' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Back to publications' }))
   expect(screen.getByRole('button', { name: 'Refresh queue' })).toBeTruthy()
+})
+
+function editor(role: string, onSaved = vi.fn()) {
+  vi.mocked(gql).mockImplementation(async query => query.includes('saveEntry(') ? { saveEntry: { ...entry, status: 'published' } } : { entries: { nodes: [] }, assets: [] })
+  render(<EntryEditor entry={entry} initialType="article" types={types} editable={role !== 'reader'} role={role} onClose={vi.fn()} onSaved={onSaved} />)
+  return { onSaved, form: screen.getByRole('button', { name: 'Save draft' }).closest('form')! }
+}
+const publishCalls = () => vi.mocked(gql).mock.calls.filter(([query]) => query.includes('saveEntry('))
+
+test('Ctrl+S saves a draft without publishing', async () => {
+  const { onSaved, form } = editor('editor')
+  fireEvent.keyDown(form, { key: 's', ctrlKey: true })
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.stringMatching(/^Draft saved/), expect.anything()))
+  expect(publishCalls()).toHaveLength(0)
+})
+
+test('Publish now is one click from draft mode and shows its shortcut', async () => {
+  const { onSaved } = editor('editor')
+  const publish = screen.getByRole('button', { name: 'Publish now' })
+  expect(publish.getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter')
+  expect(publish.getAttribute('title')).toMatch(/Enter\)$/)
+  expect(screen.getByRole('button', { name: 'Save draft' }).getAttribute('title')).toMatch(/S\)$/)
+  fireEvent.click(publish)
+  await waitFor(() => expect(publishCalls()).toHaveLength(1))
+  expect(publishCalls()[0][1]).toMatchObject({ status: 'published', id: entry.id })
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.stringMatching(/^Published in CMS/)))
+})
+
+test('Ctrl+Enter and Cmd+Enter publish through the same path as the Publish button', async () => {
+  const { form } = editor('editor')
+  fireEvent.keyDown(form, { key: 'Enter', metaKey: true })
+  await waitFor(() => expect(publishCalls()).toHaveLength(1))
+  expect(publishCalls()[0][1]).toMatchObject({ status: 'published', id: entry.id })
+})
+
+test('in scheduled mode Ctrl+Enter schedules instead of publishing now', async () => {
+  const { form } = editor('editor')
+  fireEvent.click(screen.getByRole('button', { name: /^Scheduled publication/ }))
+  expect(screen.queryByRole('button', { name: 'Publish now' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Schedule publication' })).toBeTruthy()
+  fireEvent.keyDown(form, { key: 'Enter', ctrlKey: true })
+  await waitFor(() => expect(publishCalls()).toHaveLength(1))
+  expect(publishCalls()[0][1]).toMatchObject({ status: 'scheduled' })
+})
+
+test('authors get no Publish button and Ctrl+Enter does nothing', async () => {
+  const { form } = editor('author')
+  expect(screen.queryByRole('button', { name: 'Publish now' })).toBeNull()
+  const event = fireEvent.keyDown(form, { key: 'Enter', ctrlKey: true })
+  expect(event).toBe(true)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(publishCalls()).toHaveLength(0)
+})
+
+test('readers get no save or publish actions and shortcuts do nothing', async () => {
+  vi.mocked(gql).mockImplementation(async () => ({ entries: { nodes: [] }, assets: [] }))
+  render(<EntryEditor entry={entry} initialType="article" types={types} editable={false} role="reader" onClose={vi.fn()} onSaved={vi.fn()} />)
+  expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Publish now' })).toBeNull()
+  fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+  fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(vi.mocked(gql).mock.calls.some(([query]) => query.includes('saveEntry(') || query.includes('saveDraft('))).toBe(false)
+})
+
+test('when review is required the shortcut still goes through the server approval check', async () => {
+  const { ApiError } = await import('../lib/api')
+  vi.mocked(gql).mockImplementation(async query => { if (query.includes('saveEntry(')) throw new ApiError('Approve this revision before publishing.', 'FORBIDDEN'); return { entries: { nodes: [] }, assets: [] } })
+  const onSaved = vi.fn()
+  const reviewed = [{ ...types[0], reviewRequired: true }]
+  render(<EntryEditor entry={entry} initialType="article" types={reviewed} editable role="editor" onClose={vi.fn()} onSaved={onSaved} />)
+  expect(screen.getByText(/Publish and schedule stay blocked until another person approves/)).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Publish now' }).closest('form')!, { key: 'Enter', ctrlKey: true })
+  expect((await screen.findByRole('alert')).textContent).toContain('Approve this revision before publishing.')
+  expect(publishCalls()).toHaveLength(1)
+  expect(onSaved).not.toHaveBeenCalled()
 })

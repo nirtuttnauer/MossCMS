@@ -871,3 +871,8 @@ pre, .code-input { font-size: 13px !important; }
 .audit-filter { display: flex; align-items: center; gap: 8px; width: fit-content; }
 .audit-log td { vertical-align: top; }
 .audit-log details pre { max-width: 420px; margin-top: 6px; }
+.entry-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.entry-actions > .button { min-width: 130px; }
+.entry-shortcuts { color: #677066; font-size: 12px; }
+.entry-shortcuts kbd { font-family: 'DM Mono', monospace; font-size: 11px; padding: 1px 5px; border: 1px solid #dfe5dc; border-radius: 4px; background: #f7f9f5; }
+@media (max-width: 760px) { .entry-shortcuts { display: none; } .entry-actions > .button { min-width: 0; } }
