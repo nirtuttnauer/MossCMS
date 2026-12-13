@@ -69,6 +69,9 @@ def client_address(request):
 
 
 DRAFTS_TOKEN_KIND = "drafts"
+AGENT_TOKEN_KIND = "agent"
+# An agent token never publishes, schedules, reviews, uploads, or changes schemas or membership.
+AGENT_CAPABILITIES = frozenset({"read", "create", "edit"})
 _REDACTED = "[redacted]"
 # Every raw secret this app issues is ``secrets.token_urlsafe(32)``: exactly 43 url-safe characters.
 # Entity ids (uuid4, 36 characters) and stored token ids (SHA-256 hex, 64 characters) do not match.
@@ -194,6 +197,8 @@ def require(context, role="reader", write=False, capability=None):
                 "FORBIDDEN",
             )
         return
+    if context.get("agent") and (role == "admin" or (capability is not None and capability not in AGENT_CAPABILITIES)):
+        raise CmsError("Agent tokens can only read and save drafts.", "FORBIDDEN")
     from .permissions import ensure_access
 
     caps = ensure_access(context)
@@ -207,7 +212,8 @@ def require(context, role="reader", write=False, capability=None):
         needed = {"read"}
     if not needed <= caps:
         raise CmsError("Insufficient project permissions.", "FORBIDDEN")
-    if write:
+    if write and not context.get("agent"):
+        # Agent identities come from the stdio MCP server only; no browser session can carry them.
         supplied = context["request"].headers.get("x-moss-csrf", "")
         if not hmac.compare_digest(context["token"].csrf, supplied):
             raise CmsError("Invalid CSRF token. Sign in again.", "FORBIDDEN")

@@ -44,7 +44,9 @@ def get_type(session, identity, key):
     if (
         record is None
         or record.project_id != identity["project_id"]
-        or (identity.get("delivery") and identity["scopes"] and key not in identity["scopes"])
+        or (
+            (identity.get("delivery") or identity.get("agent")) and identity["scopes"] and key not in identity["scopes"]
+        )
     ):
         raise CmsError("Content type not found.", "NOT_FOUND")
     return record
