@@ -40,6 +40,7 @@ SAMPLES = {
     "user_id": "22222222-2222-2222-2222-222222222222",
     "token_id": "abc",
     "provider": "github",
+    "passkey_id": "AAAA",
     "width": "320",
     "project_id": "33333333-3333-3333-3333-333333333333",
 }
