@@ -867,3 +867,7 @@ pre, .code-input { font-size: 13px !important; }
   .content-table td:nth-child(n+2):nth-child(-n+5) { grid-column: 2; }
   .content-table td:nth-child(6) { grid-column: 1 / -1; }
 }
+.audit-log { display: grid; gap: 12px; }
+.audit-filter { display: flex; align-items: center; gap: 8px; width: fit-content; }
+.audit-log td { vertical-align: top; }
+.audit-log details pre { max-width: 420px; margin-top: 6px; }

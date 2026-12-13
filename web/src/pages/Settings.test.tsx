@@ -162,3 +162,15 @@ test('token creation disables repeat submission and retains the one-time secret'
   expect((await screen.findByLabelText('New delivery token') as HTMLInputElement).value).toBe('one-time-test-token')
   expect(confirmNavigation()).toBe(true)
 })
+
+test('the audit log renders as a table and Show more asks for the 100 newest events', async () => {
+  const page = Array.from({ length: 50 }, (_, index) => ({ actor: 'admin@example.test', action: 'token.create', details: { name: `Token ${index}` }, createdAt: '2026-12-13T10:00:00Z' }))
+  vi.mocked(gql).mockResolvedValue({ auditLog: page })
+  mount()
+  const table = await screen.findByLabelText('Audit history')
+  expect(within(table).getAllByRole('row')).toHaveLength(51)
+  expect(table.textContent).toContain('Created delivery token')
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+  await waitFor(() => expect(gql).toHaveBeenCalledWith('{auditLog(first: 100)}'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull())
+})
