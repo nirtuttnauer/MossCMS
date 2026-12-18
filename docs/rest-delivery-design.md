@@ -55,11 +55,11 @@ A type document is `{ "id", "key", "name", "fields", "version" }` with `fields` 
 
 `/delivery/entries/{id}/resolved-assets` returns a list of `{ "id", "name", "mime", "size", "url", "width", "height", "variants" }`. `variants` is the list `variant_metadata` already builds (`width`, `height`, `size`, `url`). The helper reads `published_data` because the context is a delivery context, keeps image MIME types, and stops at the 50 ids `image_asset_ids` keeps. Assets are limited to the token's project.
 
-`data` on an entry is `public_data` of `published_data`. With no `locale` parameter, localized values stay maps of locale to value. `locale` on the list and on `GET /delivery/entries/{id}` selects that code from every localized public field, including fields nested in objects and lists. The lookup is the one a GraphQL field `locale` argument uses: the value at that key, or null when the key is absent. There is no fallback to the workspace default or to `en`. Reference and asset fields stay ids. REST does not expand references. A client that needs a referenced entry calls `GET /delivery/entries/{id}`.
+`data` on an entry is `public_data` of `published_data`. With no `locale` parameter, localized values stay maps of locale to value. `locale` on the list and on `GET /delivery/entries/{id}` selects that code from every localized public field, including fields nested in objects and lists. The lookup is the one a GraphQL field `locale` argument uses: the value at that key, or null when the key is absent. There is no automatic fallback to the workspace default or to `en`. A client opts in with `fallbackLocale`: a value that is missing or an empty string in `locale` is then read from `fallbackLocale`, the way `allCms{Type}(fallbackLocale: ...)` does in GraphQL. Reference and asset fields stay ids. REST does not expand references. A client that needs a referenced entry calls `GET /delivery/entries/{id}`.
 
 ### Query parameters
 
-`/delivery/entries` accepts only the parameters below. `GET /delivery/entries/{id}` accepts only `locale`. Every other parameter on those routes, and every parameter on the other delivery routes, is HTTP 422 with `{"detail": "Unknown delivery parameter.", "code": "VALIDATION"}`. The handler rejects the request before it calls `entry_page`. `status`, `snapshot`, `slug`, and `scheduledAt` are unknown parameters.
+`/delivery/entries` accepts only the parameters below. `GET /delivery/entries/{id}` accepts only `locale` and `fallbackLocale`. Every other parameter on those routes, and every parameter on the other delivery routes, is HTTP 422 with `{"detail": "Unknown delivery parameter.", "code": "VALIDATION"}`. The handler rejects the request before it calls `entry_page`. `status`, `snapshot`, `slug`, and `scheduledAt` are unknown parameters.
 
 | Parameter | Rule |
 | --- | --- |
@@ -73,6 +73,7 @@ A type document is `{ "id", "key", "name", "fields", "version" }` with `fields` 
 | `direction` | `asc` or `desc`, and only together with `orderBy`. Default `asc`, which is `OrderDirection.ASC`. Any other spelling is 422. |
 | `total` | `true` or `false`. Default `false`. `true` passes `include_total=True` and adds `total` to the body. |
 | `locale` | Optional. A stored locale code: `en`, `he`, `en-US`. Applied to `data` after the page is read. Omitted, the locale maps are unchanged. Any other spelling is 422 `Use a valid locale code.` Order, cursors, filters, search, and `total` ignore it. The same parameter on `GET /delivery/entries/{id}` projects that one document. |
+| `fallbackLocale` | Optional, and only together with `locale`. Without `locale` it is 422 `fallbackLocale requires locale.` A localized value that is missing or an empty string in `locale` is read from this code instead. The same spelling rule and 422 as `locale`. It changes `data` only, so the ETag changes with it. Accepted on `GET /delivery/entries/{id}` too. |
 
 Generated `allCms{Type}` lists drop the cursor. REST does not. The list route returns `endCursor` and `hasNextPage` from `entry_page`.
 
