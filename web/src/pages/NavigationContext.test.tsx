@@ -150,7 +150,7 @@ it('canceling browser navigation preserves the dirty form and restores its route
   vi.spyOn(window, 'confirm').mockReturnValue(false)
   render(<Content types={[{ id: 't', key: 'article', name: 'Articles', version: 1, fields: [{ name: 'title', type: 'text' }] }]} role="editor" onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'New entry' }))
-  fireEvent.change(screen.getByLabelText(/^title/), { target: { value: 'Unsaved wording' } })
+  fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Unsaved wording' } })
   const route = location.hash
   history.replaceState(null, '', '#content')
   window.dispatchEvent(new PopStateEvent('popstate'))

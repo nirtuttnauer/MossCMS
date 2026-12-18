@@ -3,7 +3,7 @@ import { AssetPicker } from './AssetPicker'
 import { MarkdownInput } from './MarkdownInput'
 import { ReferencePicker } from './ReferencePicker'
 import { Button } from './ui/button'
-import { initialValue } from '../lib/fields'
+import { humanizeFieldName, initialValue } from '../lib/fields'
 import { LOCALE_PATTERN, localeValueProps } from '../lib/locales'
 import type { Asset, Entry, Field } from '../lib/api'
 
@@ -28,7 +28,7 @@ export const fieldInputId = (path: string) => `field-${encodeURIComponent(path)}
 export function FieldInput({ field, value, onChange, references, assets, path, errors, onClearError, projectId, editable = false, defaultLocale = 'en', locales = ['en'], contentLocale }: Props) {
   const [newLocale, setNewLocale] = useState('')
   const [localeError, setLocaleError] = useState('')
-  const label = field.label || field.name || 'Item'
+  const label = field.label || humanizeFieldName(field.name) || 'Item'
   const currentPath = path || `data.${field.name}`
   const inputId = fieldInputId(currentPath)
   const fieldError = errors?.[currentPath]
@@ -160,7 +160,7 @@ export function FieldInput({ field, value, onChange, references, assets, path, e
           return (
             <div className="list-item" key={i}>
               <FieldInput
-                field={{ ...field.item!, name: `${label} ${i + 1}` }}
+                field={{ ...field.item!, name: `${label} ${i + 1}`, label: field.item!.label || `${label} ${i + 1}` }}
                 value={item}
                 onChange={next => {
                   onClearError?.(itemPath)

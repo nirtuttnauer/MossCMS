@@ -1,5 +1,5 @@
 import {expect,test} from 'vitest'
-import {deliveryShape,hiddenFieldCount,initialData,shapeSignature} from './fields'
+import {deliveryShape,hiddenFieldCount,humanizeFieldName,initialData,shapeSignature} from './fields'
 import type {Field} from './api'
 const fields:Field[]=[{name:'title',type:'text',localized:true},{name:'tags',type:'list',item:{name:'',type:'enum',options:['One','Two']}},{name:'group',type:'object',fields:[{name:'private',type:'text',private:true},{name:'image',type:'asset'}]},{name:'author',type:'reference'},{name:'when',type:'date'}]
 test('initial values preserve nested and localized defaults without sharing mutable values', () => {
@@ -42,4 +42,15 @@ test('templates validate and field duplication creates an isolated unique schema
 
 test('uses the configured locale recursively for new object and localized object fields', () => {
   expect(initialData([{ name: 'group', type: 'object', fields: [{ name: 'title', type: 'text', localized: true }] }, { name: 'localizedGroup', type: 'object', localized: true, fields: [{ name: 'active', type: 'boolean' }] }], 'he')).toEqual({ group: { title: { he: null } }, localizedGroup: { he: { active: false } } })
+})
+test('humanizeFieldName turns machine names into readable labels', () => {
+  expect(humanizeFieldName('seoTitle')).toBe('Seo title')
+  expect(humanizeFieldName('parentSlug')).toBe('Parent slug')
+  expect(humanizeFieldName('publish_date')).toBe('Publish date')
+  expect(humanizeFieldName('seoURL')).toBe('Seo URL')
+  expect(humanizeFieldName('htmlBody2')).toBe('Html body2')
+  expect(humanizeFieldName('title')).toBe('Title')
+  expect(humanizeFieldName('')).toBe('')
+  expect(humanizeFieldName('כותרת')).toBe('כותרת')
+  expect(humanizeFieldName('名前')).toBe('名前')
 })

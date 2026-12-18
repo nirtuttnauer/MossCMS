@@ -8,6 +8,7 @@ import {
   ENUM_RE,
   FIELD_TYPES,
   emptyField,
+  humanizeFieldName,
   metaFor,
   nameError,
   switchTemplate,
@@ -78,6 +79,15 @@ function FieldEditor({
           className={cn(nameIssue && 'is-error')}
         />
         {nameIssue && <small className="field-issue" role="alert">{nameIssue}</small>}
+        {!path.endsWith('.item') && (
+          <input
+            aria-label={`Display label for ${label}`}
+            placeholder={humanizeFieldName(field.name) || 'Display label'}
+            value={field.label || ''}
+            maxLength={100}
+            onChange={e => onPatch({ label: e.target.value || undefined })}
+          />
+        )}
         <select
           aria-label={`Type of ${label}`}
           className="field-type-select"

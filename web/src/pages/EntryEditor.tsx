@@ -146,8 +146,8 @@ export function EntryEditor({
   const nextPath = publicPath(definition, slug, data)
   const fields = definition.fields.filter(field => !(['siteProject', 'sitePost'].includes(key) && ['kind', 'parentSlug'].includes(field.name)))
   useEffect(() => { let alive = true; gql<{ entries: Page; assets: Asset[] }>(`{entries(first:100){nodes{${entryFields}} total endCursor hasNextPage} assets(first:100){id name mime size url}}`, undefined, context).then(result => { if (alive) { setReferences(result.entries.nodes); setAssets(result.assets) } }).catch(reason => { if (alive) setError(message(reason)) }); return () => { alive = false } }, [context])
-  async function save(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError('')
+  async function save(event?: FormEvent, mode = status) {
+    event?.preventDefault(); setBusy(true); setError('')
     const clientErrors = validateEntry(definition.fields, data, slug)
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors)
@@ -160,17 +160,17 @@ export function EntryEditor({
     try {
       if(pendingPublication){await checkPublication(pendingPublication,false);return}
       let scheduledAt = null
-      if (status === 'scheduled') {
+      if (mode === 'scheduled') {
         const date = new Date(schedule)
         if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error('Choose a future date and time to schedule this entry.')
         scheduledAt = date.toISOString()
       }
       const saved = await autosave.flush()
-      if (status === 'draft') {
+      if (mode === 'draft') {
         onSaved(seed && !initialEntry ? 'Duplicated draft saved. Original entry is unchanged.' : 'Draft saved. Existing live content and schedule are preserved.', saved || undefined)
         return
       }
-      const operation={typeKey:key,slug,data,status,id:saved?.id,version:saved?.version,scheduledAt,requestKey:crypto.randomUUID()}
+      const operation={typeKey:key,slug,data,status:mode,id:saved?.id,version:saved?.version,scheduledAt,requestKey:crypto.randomUUID()}
       setPendingPublication(operation)
       await checkPublication(operation,true)
     } catch (reason) {
@@ -194,6 +194,34 @@ export function EntryEditor({
     }
     finally { setBusy(false) }
   }
+  const canAct = editable && initialEntry?.status !== 'deleted'
+  const canPublishNow = canAct && allowPublish && !isUnsavedDuplicate
+  const primaryMode = status === 'scheduled' && allowSchedule ? 'scheduled' : canPublishNow ? 'published' : ''
+  function submitAs(mode: string) {
+    if (!canAct || busy || pendingPublication) return
+    setStatus(mode)
+    void save(undefined, mode)
+  }
+  const shortcutKeys = useRef<(event: KeyboardEvent) => void>(() => {})
+  shortcutKeys.current = event => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || showCompare || !canAct) return
+    if (event.key.toLowerCase() === 's') { event.preventDefault(); submitAs('draft') }
+    else if (event.key === 'Enter' && primaryMode) { event.preventDefault(); submitAs(primaryMode) }
+  }
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => shortcutKeys.current(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
+  const modifier = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl+'
+  const actionButton = (mode: string, label: string, primary: boolean) => <Button
+    type={status === mode ? 'submit' : 'button'}
+    variant={primary ? 'default' : 'outline'}
+    disabled={busy}
+    title={`${label} (${modifier}${mode === 'draft' ? 'S' : 'Enter'})`}
+    aria-keyshortcuts={mode === 'draft' ? 'Control+S Meta+S' : 'Control+Enter Meta+Enter'}
+    onClick={status === mode ? undefined : () => submitAs(mode)}
+  >{busy && status === mode ? 'Saving…' : label}</Button>
   async function checkPublication(operation:Record<string,unknown>,send:boolean) {
     const complete=()=>{setPendingPublication(null);onSaved(operation.status==='published'?'Published in CMS. Website refresh requested; display is not yet confirmed.':`Captured schedule saved for ${timestamp(String(operation.scheduledAt))} (${timezone}).`)}
     try {
@@ -383,7 +411,11 @@ export function EntryEditor({
       </div>
       {history && <section className="revision-list"><h3>History</h3>{history.map(revision => <article key={revision.number}><div className="inline-form"><strong>Version {revision.number}</strong><small>{revision.author} · {new Date(revision.createdAt).toLocaleString()}</small>{editable && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (window.confirm(`Restore revision ${revision.number} as a new draft? Live content and schedules will be preserved.`)) void restore(revision.number).catch(() => {}) }}>Restore draft</Button>}<Button type="button" variant="ghost" disabled={busy} onClick={() => setShowCompare(true)}>Compare</Button></div><details><summary>Preview this revision</summary><pre tabIndex={0}>{JSON.stringify(revision.snapshot, null, 2)}</pre></details></article>)}</section>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="entry-actionbar"><div className="entry-save-state" role="status">{editable ? <>{autosave.state === 'Saved' ? <Check size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}<span>Draft: {autosave.state}{autosave.state === 'Incomplete' && ' — complete required fields to autosave.'}</span></> : <span>Read-only access</span>}</div>{editable && initialEntry?.status !== 'deleted' && (status === 'draft' || (status === 'published' && allowPublish) || (status === 'scheduled' && allowSchedule)) && <Button type="submit" disabled={busy}>{busy ? 'Saving…' : pendingPublication ? 'Check outcome' : status === 'published' ? 'Publish now' : status === 'scheduled' ? 'Schedule publication' : 'Save draft'}</Button>}</div>
+      <div className="entry-actionbar"><div className="entry-save-state" role="status">{editable ? <>{autosave.state === 'Saved' ? <Check size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}<span>Draft: {autosave.state}{autosave.state === 'Incomplete' && ' — complete required fields to autosave.'}</span></> : <span>Read-only access</span>}</div>{canAct && (pendingPublication ? <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Check outcome'}</Button> : <div className="entry-actions">
+        <span className="entry-shortcuts" aria-hidden="true"><kbd>{modifier}S</kbd> save draft{primaryMode && <> · <kbd>{modifier}Enter</kbd> {primaryMode === 'scheduled' ? 'schedule' : 'publish'}</>}</span>
+        {actionButton('draft', 'Save draft', !primaryMode)}
+        {primaryMode === 'scheduled' ? actionButton('scheduled', 'Schedule publication', true) : primaryMode === 'published' && actionButton('published', 'Publish now', true)}
+      </div>)}</div>
     </form>
     {showCompare && entry && (
       <RevisionCompare
