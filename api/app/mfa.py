@@ -3,6 +3,10 @@
 A password or provider sign-in for an account with two-step sign-in turned on does not
 create a session. It returns a short-lived ticket instead, and the session is created
 only after a current authenticator code or an unused recovery code is supplied with it.
+
+Wrong codes are counted per account in the database, so the count survives restarts and is
+shared by every worker. After MAX_FAILURES wrong codes in a row the account's code step is
+locked for LOCK_MINUTES and its pending tickets are deleted; a correct code resets the count.
 """
 
 import base64
@@ -14,6 +18,8 @@ import time
 from datetime import timedelta
 from urllib.parse import quote
 
+from sqlalchemy import delete
+
 from .models import Token, User, now
 from .security import digest
 
@@ -24,6 +30,8 @@ TICKET_KIND = "mfa"
 TICKET_MINUTES = 5
 RECOVERY_CODE_COUNT = 10
 ISSUER = "MossCMS"
+MAX_FAILURES = 5
+LOCK_MINUTES = 15
 
 
 def new_totp_secret() -> str:
@@ -86,6 +94,31 @@ def two_factor_enabled(user: User | None) -> bool:
     return bool(user is not None and user.totp_secret)
 
 
+def has_password(user: User) -> bool:
+    """Accounts made by a sign-in provider have no password to confirm with."""
+    return bool(user.password_hash and user.password_hash.startswith("scrypt$"))
+
+
+def locked(user: User) -> bool:
+    return bool(user.mfa_locked_until and user.mfa_locked_until > now())
+
+
+def record_failure(session, user: User) -> bool:
+    """Count one wrong code. Returns True when this failure locks the account's code step."""
+    user.mfa_failures = (user.mfa_failures or 0) + 1
+    if user.mfa_failures < MAX_FAILURES:
+        return False
+    # The count stays at the limit after the lock ends, so each later wrong code locks again.
+    user.mfa_locked_until = now() + timedelta(minutes=LOCK_MINUTES)
+    session.execute(delete(Token).where(Token.kind == TICKET_KIND, Token.user_id == user.id))
+    return True
+
+
+def record_success(user: User) -> None:
+    user.mfa_failures = 0
+    user.mfa_locked_until = None
+
+
 def verify_second_factor(user: User, code: str) -> str | None:
     """Accept a current authenticator code or consume one recovery code. Returns the method used."""
     if not user.totp_secret or not isinstance(code, str):
@@ -117,3 +150,4 @@ def disable(user: User) -> None:
     user.totp_pending = None
     user.totp_last_step = None
     user.recovery_codes = None
+    record_success(user)

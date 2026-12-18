@@ -60,6 +60,9 @@ class User(Base):
     totp_pending: Mapped[str | None] = mapped_column(String(64), nullable=True)
     totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recovery_codes: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Wrong second-step codes (and wrong passwords when confirming a security change) in a row.
+    mfa_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    mfa_locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Membership(Base):

@@ -1,7 +1,9 @@
 import { rest } from './api'
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null }
-export type AccountSecurity = { twoFactor: boolean; recoveryCodesLeft: number; passkeys: Passkey[] }
+export type AccountSecurity = { twoFactor: boolean; hasPassword: boolean; recoveryCodesLeft: number; passkeys: Passkey[] }
+/** Proof that the account holder is present: a code when two-step sign-in is on, else the password. */
+export type StepUp = { code: string } | { password: string }
 export type SignInResult = { mfa?: { ticket: string } }
 
 type RegistrationOptions = {
@@ -37,8 +39,8 @@ export function passkeyMessage(error: unknown, fallback: (error: unknown) => str
   return fallback(error)
 }
 
-export async function addPasskey(name: string) {
-  const options = await rest<RegistrationOptions>('/auth/passkeys/options', 'POST')
+export async function addPasskey(name: string, proof: StepUp) {
+  const options = await rest<RegistrationOptions>('/auth/passkeys/options', 'POST', proof)
   const credential = await navigator.credentials.create({
     publicKey: {
       challenge: fromBase64Url(options.challenge),

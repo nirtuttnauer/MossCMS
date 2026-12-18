@@ -327,6 +327,34 @@
         "title": "DeliveryInput",
         "type": "object"
       },
+      "Enable": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Enable",
+        "type": "object"
+      },
       "EntryDocument": {
         "additionalProperties": false,
         "description": "Published entry. Delivery nulls the draft and schedule channels.",
@@ -842,6 +870,39 @@
           "token"
         ],
         "title": "Setup",
+        "type": "object"
+      },
+      "StepUp": {
+        "description": "Proof that the account holder is present: a code when two-step sign-in is on, else the password.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "StepUp",
         "type": "object"
       },
       "SubscriptionInput": {
@@ -2073,7 +2134,25 @@
     },
     "/auth/passkeys/options": {
       "post": {
+        "description": "A passkey signs in without the code step, so adding one needs the account's strongest factor again.\n\nThe proof is checked here and recorded on the single-use challenge; adding the passkey refuses\na challenge that does not carry it.",
         "operationId": "registration_options_auth_passkeys_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StepUp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -2082,6 +2161,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Registration Options"
@@ -2235,7 +2324,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Code"
+                "$ref": "#/components/schemas/Enable"
               }
             }
           },

@@ -14,6 +14,7 @@ import struct
 import sys
 from datetime import timedelta
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,8 +24,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import cli, mfa
-from app.security import issue_token
-from app.models import Audit, Token, User, now
+from app.security import digest, issue_token
+from app.models import Audit, Passkey, Token, User, now
+from test_oauth import AUTH_CODE, _register_github, _state_from, _transport
 
 PASSWORD = "secure-test-password"
 ORIGIN = "http://localhost:8001"
@@ -47,7 +49,9 @@ def turn_on(client, admin, clock):
     assert setup.status_code == 200, setup.text
     secret = setup.json()["secret"]
     assert setup.json()["uri"].startswith("otpauth://totp/MossCMS%3Aadmin%40example.com?secret=" + secret)
-    enabled = client.post("/auth/totp/enable", headers=admin, json={"code": code_for(secret, clock["step"])})
+    enabled = client.post(
+        "/auth/totp/enable", headers=admin, json={"code": code_for(secret, clock["step"]), "password": PASSWORD}
+    )
     assert enabled.status_code == 200, enabled.text
     codes = enabled.json()["recoveryCodes"]
     assert len(codes) == mfa.RECOVERY_CODE_COUNT and len(set(codes)) == len(codes)
@@ -56,6 +60,18 @@ def turn_on(client, admin, clock):
 
 def password_login(http):
     return http.post("/auth/login", json={"email": "admin@example.com", "password": PASSWORD})
+
+
+def stored_user(app):
+    with app.state.db() as session:
+        user = session.scalar(select(User).where(User.email == "admin@example.com"))
+        session.expunge(user)
+        return user
+
+
+def restart(app):
+    """What a process restart forgets: the in-memory per-address and per-account limits."""
+    app.state.login_attempts.clear()
 
 
 def test_totp_matches_rfc_6238_vectors():
@@ -250,8 +266,8 @@ class Authenticator:
         }
 
 
-def register(client, admin, device, origin=ORIGIN):
-    options = client.post("/auth/passkeys/options", headers=admin)
+def register(client, admin, device, origin=ORIGIN, proof=None):
+    options = client.post("/auth/passkeys/options", headers=admin, json=proof or {"password": PASSWORD})
     assert options.status_code == 200, options.text
     body = options.json()
     assert body["rp"]["id"] == "localhost" and body["authenticatorSelection"]["userVerification"] == "required"
@@ -276,9 +292,10 @@ def test_passkey_registers_and_signs_in_without_a_password(client, admin, app):
 
 
 def test_passkey_sign_in_skips_the_code_step(client, admin, app, fixed_time):
-    turn_on(client, admin, fixed_time)
+    secret, _ = turn_on(client, admin, fixed_time)
     device = Authenticator()
-    options, added = register(client, admin, device)
+    fixed_time["step"] += 1
+    options, added = register(client, admin, device, proof={"code": code_for(secret, STEP + 1)})
     assert added.status_code == 200
     visitor = TestClient(app)
     sign_in = visitor.post("/auth/passkey/options").json()
@@ -329,3 +346,210 @@ def test_passkey_can_be_removed_only_by_its_owner(client, admin, app):
     assert client.delete(f"/auth/passkeys/{key_id}", headers=admin).status_code == 200
     assert client.get("/auth/security").json()["passkeys"] == []
     assert client.delete(f"/auth/passkeys/{key_id}", headers=admin).status_code == 404
+
+
+# --- step-up before adding a passkey --------------------------------------------------------
+
+
+def test_adding_a_passkey_needs_the_password_when_two_step_is_off(client, admin, app):
+    assert client.post("/auth/passkeys/options", headers=admin).status_code == 422
+    assert client.post("/auth/passkeys/options", headers=admin, json={}).status_code == 422
+    wrong = client.post("/auth/passkeys/options", headers=admin, json={"password": "not-the-password"})
+    assert wrong.status_code == 422 and "password" in wrong.json()["detail"]
+    # A code is not accepted in place of the password while two-step sign-in is off.
+    assert client.post("/auth/passkeys/options", headers=admin, json={"code": "123456"}).status_code == 422
+    assert stored_user(app).mfa_failures == 4
+    _, added = register(client, admin, Authenticator())
+    assert added.status_code == 200, added.text
+    assert stored_user(app).mfa_failures == 0
+    with app.state.db() as session:
+        added_audit = session.scalar(select(Audit).where(Audit.action == "account.passkey.add"))
+        assert added_audit.details["stepUp"] == "password"
+
+
+def test_adding_a_passkey_needs_a_code_when_two_step_is_on(client, admin, app, fixed_time):
+    secret, codes = turn_on(client, admin, fixed_time)
+    fixed_time["step"] += 1
+    # The password is not enough once two-step sign-in is on, and neither is a replayed code.
+    no_code = client.post("/auth/passkeys/options", headers=admin, json={"password": PASSWORD})
+    assert no_code.status_code == 422
+    replayed = client.post("/auth/passkeys/options", headers=admin, json={"code": code_for(secret, STEP)})
+    assert replayed.status_code == 422
+    _, with_totp = register(client, admin, Authenticator(), proof={"code": code_for(secret, STEP + 1)})
+    assert with_totp.status_code == 200, with_totp.text
+
+    restart(app)
+    second = Authenticator()
+    second.credential_id = b"credential-two-" + bytes(range(16))
+    _, with_recovery = register(client, admin, second, proof={"code": codes[0]})
+    assert with_recovery.status_code == 200, with_recovery.text
+    assert len(with_recovery.json()["passkeys"]) == 2
+    # The recovery code was used up by the step-up.
+    assert with_recovery.json()["recoveryCodesLeft"] == mfa.RECOVERY_CODE_COUNT - 1
+    assert client.post("/auth/passkeys/options", headers=admin, json={"code": codes[0]}).status_code == 422
+
+
+def test_a_passkey_cannot_be_added_with_a_challenge_that_skipped_the_step_up(client, admin, app):
+    device = Authenticator()
+    with app.state.db.begin() as session:
+        user = session.scalar(select(User).where(User.email == "admin@example.com"))
+        # A registration challenge made without the proof, e.g. by calling the add route directly.
+        session.add(
+            Token(
+                id=digest("unproven-challenge"),
+                kind="webauthn",
+                name="register",
+                user_id=user.id,
+                expires_at=now() + timedelta(minutes=5),
+            )
+        )
+    refused = client.post("/auth/passkeys", headers=admin, json=device.create({"challenge": "unproven-challenge"}))
+    assert refused.status_code == 422 and "Confirm it is you" in refused.json()["detail"]
+    invented = client.post("/auth/passkeys", headers=admin, json=device.create({"challenge": "never-issued"}))
+    assert invented.status_code == 422
+    with app.state.db() as session:
+        assert session.scalars(select(Passkey)).all() == []
+
+
+def test_provider_only_account_turns_on_two_step_before_adding_a_passkey(client, admin, app):
+    with app.state.db.begin() as session:
+        session.scalar(select(User).where(User.email == "admin@example.com")).password_hash = "oauth-only"
+    assert client.get("/auth/security").json()["hasPassword"] is False
+    response = client.post("/auth/passkeys/options", headers=admin, json={"password": "oauth-only"})
+    assert response.status_code == 422 and "Turn on two-step sign-in" in response.json()["detail"]
+
+
+def test_turning_on_two_step_needs_the_password_and_ends_other_sessions(client, admin, app, fixed_time):
+    other = TestClient(app)
+    assert password_login(other).status_code == 200
+    assert other.get("/auth/me").status_code == 200
+    secret = client.post("/auth/totp/setup", headers=admin).json()["secret"]
+    code = code_for(secret, STEP)
+    missing = client.post("/auth/totp/enable", headers=admin, json={"code": code})
+    assert missing.status_code == 422
+    wrong = client.post("/auth/totp/enable", headers=admin, json={"code": code, "password": "not-the-password"})
+    assert wrong.status_code == 422
+    assert client.get("/auth/security").json()["twoFactor"] is False
+    enabled = client.post("/auth/totp/enable", headers=admin, json={"code": code, "password": PASSWORD})
+    assert enabled.status_code == 200, enabled.text
+    # The browser that turned it on stays signed in; every other session ends.
+    assert client.get("/auth/me").status_code == 200
+    assert other.get("/auth/me").status_code == 401
+
+
+# --- failed codes are counted in the database -----------------------------------------------
+
+
+def test_wrong_codes_lock_the_account_across_restarts_and_drop_the_ticket(client, admin, app, fixed_time):
+    secret, _ = turn_on(client, admin, fixed_time)
+    other = TestClient(app)
+    ticket = password_login(other).json()["mfa"]["ticket"]
+    for attempt in range(mfa.MAX_FAILURES - 1):
+        wrong = other.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"})
+        assert wrong.status_code == 401, attempt
+    assert stored_user(app).mfa_failures == mfa.MAX_FAILURES - 1
+    last = other.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"})
+    assert last.status_code == 429
+    with app.state.db() as session:
+        assert session.get(Token, digest(ticket)) is None
+    fixed_time["step"] += 1
+    # The ticket is gone, even with a correct code.
+    gone = other.post("/auth/login/mfa", json={"ticket": ticket, "code": code_for(secret, STEP + 1)})
+    assert gone.status_code == 401
+
+    restart(app)
+    fresh = password_login(other).json()["mfa"]["ticket"]
+    locked = other.post("/auth/login/mfa", json={"ticket": fresh, "code": code_for(secret, STEP + 1)})
+    assert locked.status_code == 429
+    assert stored_user(app).mfa_locked_until > now()
+    with app.state.db() as session:
+        assert "account.two_factor.locked" in session.scalars(select(Audit.action)).all()
+
+    # Once the lock ends a correct code signs in and resets the count.
+    with app.state.db.begin() as session:
+        session.scalar(select(User).where(User.email == "admin@example.com")).mfa_locked_until = now() - timedelta(
+            seconds=1
+        )
+    signed_in = other.post("/auth/login/mfa", json={"ticket": fresh, "code": code_for(secret, STEP + 1)})
+    assert signed_in.status_code == 200, signed_in.text
+    user = stored_user(app)
+    assert user.mfa_failures == 0 and user.mfa_locked_until is None
+
+
+def test_after_a_lock_each_further_wrong_code_locks_again(client, admin, app, fixed_time):
+    turn_on(client, admin, fixed_time)
+    with app.state.db.begin() as session:
+        user = session.scalar(select(User).where(User.email == "admin@example.com"))
+        user.mfa_failures, user.mfa_locked_until = mfa.MAX_FAILURES, now() - timedelta(seconds=1)
+    other = TestClient(app)
+    ticket = password_login(other).json()["mfa"]["ticket"]
+    assert other.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"}).status_code == 429
+    assert stored_user(app).mfa_locked_until > now()
+
+
+def test_a_correct_code_resets_the_count(client, admin, app, fixed_time):
+    secret, _ = turn_on(client, admin, fixed_time)
+    other = TestClient(app)
+    ticket = password_login(other).json()["mfa"]["ticket"]
+    for _ in range(mfa.MAX_FAILURES - 1):
+        assert other.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"}).status_code == 401
+    fixed_time["step"] += 1
+    assert other.post("/auth/login/mfa", json={"ticket": ticket, "code": code_for(secret, STEP + 1)}).status_code == 200
+    assert stored_user(app).mfa_failures == 0
+    restart(app)
+    ticket = password_login(other).json()["mfa"]["ticket"]
+    for _ in range(mfa.MAX_FAILURES - 1):
+        assert other.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"}).status_code == 401
+    assert stored_user(app).mfa_locked_until is None
+
+
+def test_step_up_failures_share_the_count_with_the_code_step(client, admin, app, fixed_time):
+    secret, _ = turn_on(client, admin, fixed_time)
+    other = TestClient(app)
+    ticket = password_login(other).json()["mfa"]["ticket"]
+    for _ in range(mfa.MAX_FAILURES - 1):
+        assert client.post("/auth/totp/disable", headers=admin, json={"code": "000000"}).status_code == 422
+    restart(app)
+    assert client.post("/auth/passkeys/options", headers=admin, json={"code": "000000"}).status_code == 429
+    fixed_time["step"] += 1
+    # Locked: neither the step-up nor the sign-in code step accepts a correct code now.
+    assert (
+        client.post("/auth/totp/disable", headers=admin, json={"code": code_for(secret, STEP + 1)}).status_code == 429
+    )
+    assert other.post("/auth/login/mfa", json={"ticket": ticket, "code": code_for(secret, STEP + 1)}).status_code == 401
+    assert client.get("/auth/security").json()["twoFactor"] is True
+
+
+def test_provider_sign_in_with_two_step_on_still_goes_through_the_ticket(client, admin, app, fixed_time):
+    _register_github(app, _transport([]))
+    link = client.post("/auth/oauth/github/link", headers=admin)
+    linked = client.get(
+        "/auth/oauth/github/callback",
+        params={"code": AUTH_CODE, "state": _state_from(link.json()["url"])},
+        follow_redirects=False,
+    )
+    assert linked.headers["location"] == "/#content"
+    # Linking signed this browser in again, with a new CSRF token.
+    admin = {**admin, "x-moss-csrf": client.get("/auth/me").json()["csrf"]}
+    secret, _ = turn_on(client, admin, fixed_time)
+
+    visitor = TestClient(app)
+    start = visitor.get("/auth/oauth/github/start", follow_redirects=False)
+    assert start.status_code == 302, start.text
+    callback = visitor.get(
+        "/auth/oauth/github/callback",
+        params={"code": AUTH_CODE, "state": _state_from(start.headers["location"])},
+        follow_redirects=False,
+    )
+    assert callback.status_code == 303
+    location = callback.headers["location"]
+    assert location.startswith("/#login?mfa=")
+    assert "moss_session" not in callback.headers.get("set-cookie", "")
+    assert visitor.get("/auth/me").status_code == 401
+    ticket = parse_qs(location.split("?", 1)[1])["mfa"][0]
+    assert visitor.post("/auth/login/mfa", json={"ticket": ticket, "code": "000000"}).status_code == 401
+    assert stored_user(app).mfa_failures == 1
+    fixed_time["step"] += 1
+    signed_in = visitor.post("/auth/login/mfa", json={"ticket": ticket, "code": code_for(secret, STEP + 1)})
+    assert signed_in.status_code == 200, signed_in.text
+    assert visitor.get("/auth/me").json()["user"]["email"] == "admin@example.com"
