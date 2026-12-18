@@ -36,6 +36,7 @@ from .query_limits import bounded_query
 from .security import CmsError, client_address, identify, require
 from .storage import router as storage_router
 from .telemetry import Telemetry, TelemetryMiddleware
+from .two_factor import router as two_factor_router
 from .workspace_migration import MAX_ARCHIVE_UPLOAD, router as migration_router
 
 load_dotenv()
@@ -207,6 +208,7 @@ def create_app(settings=None):
 
     app.include_router(account_router)
     app.include_router(oauth_router)
+    app.include_router(two_factor_router)
     app.include_router(storage_router)
     app.include_router(preview_router)
 

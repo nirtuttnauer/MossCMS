@@ -42,6 +42,63 @@
         "title": "Accept",
         "type": "object"
       },
+      "Assertion": {
+        "properties": {
+          "id": {
+            "maxLength": 1400,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "response": {
+            "$ref": "#/components/schemas/AssertionResponse"
+          }
+        },
+        "required": [
+          "id",
+          "response"
+        ],
+        "title": "Assertion",
+        "type": "object"
+      },
+      "AssertionResponse": {
+        "properties": {
+          "authenticatorData": {
+            "maxLength": 20000,
+            "title": "Authenticatordata",
+            "type": "string"
+          },
+          "clientDataJSON": {
+            "maxLength": 20000,
+            "title": "Clientdatajson",
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 20000,
+            "title": "Signature",
+            "type": "string"
+          },
+          "userHandle": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Userhandle"
+          }
+        },
+        "required": [
+          "clientDataJSON",
+          "authenticatorData",
+          "signature"
+        ],
+        "title": "AssertionResponse",
+        "type": "object"
+      },
       "AssetDocument": {
         "additionalProperties": false,
         "description": "Signed original and renditions for one published image. Not cacheable.",
@@ -186,6 +243,21 @@
         "title": "ChangeRole",
         "type": "object"
       },
+      "Code": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Code",
+        "type": "object"
+      },
       "ContentTypeDocument": {
         "additionalProperties": false,
         "description": "One content type with private fields removed.",
@@ -253,6 +325,34 @@
           "name"
         ],
         "title": "DeliveryInput",
+        "type": "object"
+      },
+      "Enable": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Enable",
         "type": "object"
       },
       "EntryDocument": {
@@ -670,6 +770,67 @@
         "title": "RedirectDocument",
         "type": "object"
       },
+      "Registration": {
+        "properties": {
+          "name": {
+            "default": "Passkey",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "response": {
+            "$ref": "#/components/schemas/RegistrationResponse"
+          }
+        },
+        "required": [
+          "response"
+        ],
+        "title": "Registration",
+        "type": "object"
+      },
+      "RegistrationResponse": {
+        "properties": {
+          "attestationObject": {
+            "maxLength": 20000,
+            "title": "Attestationobject",
+            "type": "string"
+          },
+          "clientDataJSON": {
+            "maxLength": 20000,
+            "title": "Clientdatajson",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientDataJSON",
+          "attestationObject"
+        ],
+        "title": "RegistrationResponse",
+        "type": "object"
+      },
+      "SecondStep": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "ticket"
+        ],
+        "title": "SecondStep",
+        "type": "object"
+      },
       "Setup": {
         "properties": {
           "email": {
@@ -709,6 +870,39 @@
           "token"
         ],
         "title": "Setup",
+        "type": "object"
+      },
+      "StepUp": {
+        "description": "Proof that the account holder is present: a code when two-step sign-in is on, else the password.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "StepUp",
         "type": "object"
       },
       "SubscriptionInput": {
@@ -1661,6 +1855,42 @@
         "summary": "Login"
       }
     },
+    "/auth/login/mfa": {
+      "post": {
+        "operationId": "second_step_auth_login_mfa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Second Step"
+      }
+    },
     "/auth/logout": {
       "post": {
         "operationId": "logout_auth_logout_post",
@@ -1814,6 +2044,191 @@
         "summary": "Start"
       }
     },
+    "/auth/passkey/login": {
+      "post": {
+        "operationId": "passkey_login_auth_passkey_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assertion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Passkey Login"
+      }
+    },
+    "/auth/passkey/options": {
+      "post": {
+        "operationId": "sign_in_options_auth_passkey_options_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign In Options"
+      }
+    },
+    "/auth/passkeys": {
+      "post": {
+        "operationId": "register_passkey_auth_passkeys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Passkey"
+      }
+    },
+    "/auth/passkeys/options": {
+      "post": {
+        "description": "A passkey signs in without the code step, so adding one needs the account's strongest factor again.\n\nThe proof is checked here and recorded on the single-use challenge; adding the passkey refuses\na challenge that does not carry it.",
+        "operationId": "registration_options_auth_passkeys_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StepUp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Registration Options"
+      }
+    },
+    "/auth/passkeys/{passkey_id}": {
+      "delete": {
+        "operationId": "remove_passkey_auth_passkeys__passkey_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "passkey_id",
+            "required": true,
+            "schema": {
+              "title": "Passkey Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Passkey"
+      }
+    },
+    "/auth/security": {
+      "get": {
+        "operationId": "security_auth_security_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Security"
+      }
+    },
     "/auth/setup": {
       "post": {
         "operationId": "setup_auth_setup_post",
@@ -1864,6 +2279,130 @@
           }
         },
         "summary": "Status"
+      }
+    },
+    "/auth/totp/disable": {
+      "post": {
+        "operationId": "totp_disable_auth_totp_disable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Totp Disable"
+      }
+    },
+    "/auth/totp/enable": {
+      "post": {
+        "operationId": "totp_enable_auth_totp_enable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Totp Enable"
+      }
+    },
+    "/auth/totp/recovery-codes": {
+      "post": {
+        "operationId": "recovery_codes_auth_totp_recovery_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recovery Codes"
+      }
+    },
+    "/auth/totp/setup": {
+      "post": {
+        "operationId": "totp_setup_auth_totp_setup_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Totp Setup"
       }
     },
     "/delivery/entries": {
@@ -1967,9 +2506,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -2201,9 +2750,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -2343,9 +2902,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -2490,9 +3059,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",

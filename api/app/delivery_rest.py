@@ -28,8 +28,20 @@ logger = logging.getLogger("mosscms")
 
 # Byte length of the filters query value as it appears in the request, before URL-decoding.
 MAX_FILTERS_BYTES = 4096
-ENTRY_PARAMETERS = {"typeKey", "search", "sort", "first", "after", "filters", "orderBy", "direction", "total", "locale"}
-ITEM_PARAMETERS = {"locale"}
+ENTRY_PARAMETERS = {
+    "typeKey",
+    "search",
+    "sort",
+    "first",
+    "after",
+    "filters",
+    "orderBy",
+    "direction",
+    "total",
+    "locale",
+    "fallbackLocale",
+}
+ITEM_PARAMETERS = {"locale", "fallbackLocale"}
 PAGE_SIZE = "Use a page size of 1–100 and a supported sort order."
 
 
@@ -119,7 +131,26 @@ def parse_locale(value: str | None) -> str | None:
     return value
 
 
-def project_locale(fields, data, locale):
+def parse_fallback_locale(locale: str | None, value: str | None) -> str | None:
+    """Second lookup key for a localized value that is missing or empty. It needs `locale`."""
+    if value is None:
+        return None
+    if locale is None:
+        raise CmsError("fallbackLocale requires locale.")
+    return parse_locale(value)
+
+
+def localized_choice(value, locale, fallback=None):
+    """Pick `locale` from a locale map; use `fallback` when that value is missing or an empty string."""
+    if not isinstance(value, dict):
+        return None
+    chosen = value.get(locale)
+    if fallback is not None and fallback != locale and (chosen is None or chosen == ""):
+        chosen = value.get(fallback)
+    return chosen
+
+
+def project_locale(fields, data, locale, fallback=None):
     """Select `locale` from every localized public field, the way a GraphQL field argument does."""
     if not isinstance(data, dict):
         return data
@@ -127,29 +158,29 @@ def project_locale(fields, data, locale):
     for field in fields:
         if field.get("private"):
             continue
-        projected[field["name"]] = project_locale_value(field, data.get(field["name"]), locale)
+        projected[field["name"]] = project_locale_value(field, data.get(field["name"]), locale, fallback)
     return projected
 
 
-def project_locale_value(field, value, locale):
+def project_locale_value(field, value, locale, fallback=None):
     if field.get("private") or value is None:
         return None
     if field.get("localized"):
-        value = value.get(locale) if isinstance(value, dict) else None
+        value = localized_choice(value, locale, fallback)
         if value is None:
             return None
         field = {**field, "localized": False}
     kind = field["type"]
     if kind == "object":
-        return project_locale(field.get("fields") or [], value, locale) if isinstance(value, dict) else None
+        return project_locale(field.get("fields") or [], value, locale, fallback) if isinstance(value, dict) else None
     if kind == "list":
         if not isinstance(value, list):
             return None
-        return [project_locale_value(field["item"], item, locale) for item in value]
+        return [project_locale_value(field["item"], item, locale, fallback) for item in value]
     return value
 
 
-def apply_locale(context, documents, locale):
+def apply_locale(context, documents, locale, fallback=None):
     if locale is None:
         return documents
     definitions = {}
@@ -159,7 +190,7 @@ def apply_locale(context, documents, locale):
         if key not in definitions:
             definitions[key] = content.get_type(context["session"], context, key)
         projected.append(
-            {**document, "data": project_locale(definitions[key].fields, document.get("data") or {}, locale)}
+            {**document, "data": project_locale(definitions[key].fields, document.get("data") or {}, locale, fallback)}
         )
     return projected
 
@@ -231,6 +262,7 @@ def entries_payload(context):
     else:
         raise CmsError("total must be true or false.")
     locale = parse_locale(params.get("locale"))
+    fallback = parse_fallback_locale(locale, params.get("fallbackLocale"))
     page = content.entry_page(
         context["session"],
         context,
@@ -244,7 +276,7 @@ def entries_payload(context):
         include_total=include_total,
     )
     body = {
-        "nodes": apply_locale(context, page["nodes"], locale),
+        "nodes": apply_locale(context, page["nodes"], locale, fallback),
         "endCursor": page["endCursor"],
         "hasNextPage": page["hasNextPage"],
     }
@@ -256,9 +288,11 @@ def entries_payload(context):
 def entry_payload(context, entry_id):
     ensure_known_parameters(context["request"], ITEM_PARAMETERS)
     session = context["session"]
-    locale = parse_locale(context["request"].query_params.get("locale"))
+    params = context["request"].query_params
+    locale = parse_locale(params.get("locale"))
+    fallback = parse_fallback_locale(locale, params.get("fallbackLocale"))
     document = content.entry_dict(session, context, content.get_entry(session, context, entry_id))
-    return apply_locale(context, [document], locale)[0]
+    return apply_locale(context, [document], locale, fallback)[0]
 
 
 def resolved_payload(context, entry_id):
