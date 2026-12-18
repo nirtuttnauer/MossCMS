@@ -2506,9 +2506,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -2740,9 +2750,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -2882,9 +2902,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
@@ -3029,9 +3059,19 @@
             }
           },
           {
-            "description": "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+            "description": "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. Omitted, locale maps stay maps.",
             "in": "query",
             "name": "locale",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Used with locale. A localized value that is missing or an empty string in locale is read from this locale instead. Without locale it is 422.",
+            "in": "query",
+            "name": "fallbackLocale",
             "required": false,
             "schema": {
               "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",

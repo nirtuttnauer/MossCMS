@@ -209,10 +209,17 @@ ENTRY_QUERY = [
     _query(
         "locale",
         {"type": "string", "pattern": LOCALE.pattern},
-        "Selects that locale from every localized public field. No fallback. Omitted, locale maps stay maps.",
+        "Selects that locale from every localized public field. A missing value is null unless fallbackLocale is set. "
+        "Omitted, locale maps stay maps.",
+    ),
+    _query(
+        "fallbackLocale",
+        {"type": "string", "pattern": LOCALE.pattern},
+        "Used with locale. A localized value that is missing or an empty string in locale is read from this locale "
+        "instead. Without locale it is 422.",
     ),
 ]
-ITEM_QUERY = [ENTRY_QUERY[-1]]
+ITEM_QUERY = ENTRY_QUERY[-2:]
 IF_NONE_MATCH = {
     "name": "If-None-Match",
     "in": "header",

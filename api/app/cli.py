@@ -35,6 +35,8 @@ def main():
             "seed",
             "export",
             "import",
+            "agent-token",
+            "revoke-agent-token",
         ],
     )
     parser.add_argument("--email")
@@ -44,6 +46,9 @@ def main():
     parser.add_argument("--include-private", action="store_true", help="Include private content in an export")
     parser.add_argument("--history", action="store_true", help="Include revision history in an export")
     parser.add_argument("--apply", action="store_true", help="Commit an import (the default is a dry run)")
+    parser.add_argument("--name", default="Agent", help="Agent token name")
+    parser.add_argument("--days", type=int, default=30, help="Agent token lifetime in days (1-90)")
+    parser.add_argument("--scope", action="append", help="Content type key an agent token may write; repeatable")
     args = parser.parse_args()
     settings = Settings().validate()
     engine, factory = database(settings.database_url)
@@ -123,6 +128,33 @@ def main():
                 disable(user)
                 audit(session, None, "operator", "account.two_factor.reset", userId=user.id)
                 print("Two-step sign-in is off for " + user.email + ". Passkeys were kept.")
+        elif args.command == "agent-token":
+            from .agent_tokens import operator_issue_agent_token
+            from .security import CmsError
+
+            if not args.project or not args.email:
+                parser.error("--project and --email are required; the token acts for that workspace administrator")
+            try:
+                with factory.begin() as session:
+                    raw = operator_issue_agent_token(
+                        session, args.project, args.email, name=args.name, days=args.days, scopes=args.scope
+                    )
+            except CmsError as error:
+                parser.error(str(error))
+            # The raw token is printed once, for MOSS_AGENT_TOKEN. Only its digest is stored.
+            print(raw)
+        elif args.command == "revoke-agent-token":
+            from .agent_tokens import operator_revoke_agent_tokens
+            from .security import CmsError
+
+            if not args.project or not args.email:
+                parser.error("--project, --email, and --name are required")
+            try:
+                with factory.begin() as session:
+                    count = operator_revoke_agent_tokens(session, args.project, args.email, args.name)
+            except CmsError as error:
+                parser.error(str(error))
+            print(json.dumps({"revoked": count}))
         elif args.command == "reindex":
             if not args.project:
                 parser.error("--project is required; reindexing is limited to one workspace")

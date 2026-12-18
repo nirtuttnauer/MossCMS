@@ -306,6 +306,8 @@ flowchart LR
 
 Later edits do not change a captured schedule. The scheduler checks about every five seconds and on startup; the CMS must stay running. Dates display in your browser's timezone. Failed captures appear in **Publications**, where editors can retry the captured revision, replace it, or discard it. [Editor workflows](docs/editor-workflows.md) covers recovery and previews; the [publication contract](docs/publication-contract.md) defines every transition.
 
+AI agents can write drafts too. The [agent drafts MCP server](docs/agent-drafts-mcp.md) lets an agent create and edit entries with an agent token, but it has no publish tool and its identity cannot publish or schedule, so a person always publishes what the agent wrote.
+
 ## GraphQL for your frontends
 
 Create a delivery token in Settings. Tokens expire and can be scoped to selected content types. Keep privileged tokens in your frontend server's environment. A token embedded in a browser is accessible to its users and should expose only content you intend them to read.
@@ -346,6 +348,8 @@ query {
   }
 }
 ```
+
+A localized field returns null when its `locale` has no value. Pass `fallbackLocale` on the list to read a missing or empty value from another locale instead, for example `allCmsArticle(fallbackLocale: "en") { title(locale: "he") }`. REST delivery takes the same `fallbackLocale` parameter next to `locale`. Editors can list entries that still lack a translation with the editorial `translationCoverage(typeKey: "article", locale: "he")` query.
 
 Use the generic connection for pagination, sorting, search, and exact scalar field filters:
 
@@ -517,6 +521,7 @@ If an older bypass setup left the workspace without members, recover only that w
 | Turn on two-step sign-in or passkeys | [Two-step sign-in and passkeys](docs/two-step-sign-in.md) |
 | Build a frontend or inspect SEO findings | [Example website](example-site/README.md), [SEO audit](docs/seo-audit.md) |
 | Stream delivery content or evaluate capacity and cost | [Typed delivery client](docs/delivery-client.md), [benchmark guide](docs/benchmarks/README.md), [measured results](docs/benchmarks/RESULTS-2026-10-12.md) |
+| Let an AI agent write drafts that a person publishes | [Agent drafts MCP](docs/agent-drafts-mcp.md) |
 | Read the REST delivery contract | [OpenAPI reference](docs/rest-openapi.md), [openapi.json](api/openapi.json) |
 | Understand automatic exact-filter indexing and repairs | [Automatic indexing](docs/automatic-indexing.md) |
 | Measure latency, GraphQL failures and database bottlenecks | [OpenTelemetry setup and performance queries](docs/observability.md) |
