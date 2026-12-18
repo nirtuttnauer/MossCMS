@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select, text
 
+from . import mfa
 from .development import DEVELOPMENT_USER_ID
 from .models import Membership, OAuthIdentity, Project, Token, User, now
 from .permissions import ROLE_EXPLANATIONS, allowed_roles, capabilities_for, validate_field_rules
@@ -164,6 +165,9 @@ def login(body: Login, request: Request, response: Response):
             if not user:
                 password_hash("dummy-password-that-is-never-accepted")
             raise HTTPException(401, "Invalid email or password.")
+        if mfa.two_factor_enabled(user):
+            audit(session, None, user.email, "account.login.password", client=client_address(request))
+            return {"mfa": {"ticket": mfa.issue_ticket(session, user)}}
         audit(session, None, user.email, "account.login", client=client_address(request))
         return session_response(request, response, session, user)
 
@@ -249,6 +253,9 @@ def accept(body: Accept, request: Request, response: Response):
             session, token.project_id, user.email, "account." + token.kind + ".accept", client=client_address(request)
         )
         session.delete(token)
+        if token.kind == "reset" and mfa.two_factor_enabled(user):
+            # A recovery link replaces the password; the second step is still required to sign in.
+            return {"mfa": {"ticket": mfa.issue_ticket(session, user)}}
         return session_response(request, response, session, user)
 
 

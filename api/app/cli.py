@@ -30,6 +30,7 @@ def main():
             "migrate",
             "reindex",
             "reset-password",
+            "reset-two-factor",
             "claim-workspace",
             "seed",
             "export",
@@ -115,6 +116,18 @@ def main():
                 raw, _ = issue_token(session, "reset", days=1, user_id=user.id, email=user.email)
                 audit(session, None, "operator", "account.recovery.issue", userId=user.id)
                 print(settings.public_url.rstrip("/") + "/#reset/" + raw)
+        elif args.command == "reset-two-factor":
+            if not args.email:
+                parser.error("--email is required")
+            from .mfa import disable
+
+            with factory.begin() as session:
+                user = session.scalar(select(User).where(User.email == args.email.strip().lower()))
+                if not user:
+                    parser.error("Account not found")
+                disable(user)
+                audit(session, None, "operator", "account.two_factor.reset", userId=user.id)
+                print("Two-step sign-in is off for " + user.email + ". Passkeys were kept.")
         elif args.command == "agent-token":
             from .agent_tokens import operator_issue_agent_token
             from .security import CmsError

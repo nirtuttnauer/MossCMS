@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
 from .accounts import context, session_response
+from .mfa import issue_ticket, two_factor_enabled
 from .models import Membership, OAuthIdentity, Token, User, now
 from .security import CmsError, audit, digest, require, valid_email
 
@@ -143,7 +144,11 @@ async def callback(provider: str, request: Request):
                     session.add(Membership(project_id=invitation.project_id, user_id=user.id, role=invitation.role))
                 session.delete(invitation)
             audit(session, None, user.email, "account.oauth", provider=provider, linked=bool(link_user))
-            session_response(request, response, session, user)
+            if not link_user and two_factor_enabled(user):
+                # The provider proved the email; the account's second step is still required.
+                response = RedirectResponse("/#login?mfa=" + quote(issue_ticket(session, user)), status_code=303)
+            else:
+                session_response(request, response, session, user)
         return response
     except Exception as exc:
         message = str(exc) if isinstance(exc, (CmsError, HTTPException)) else "Provider sign-in failed. Try again."
