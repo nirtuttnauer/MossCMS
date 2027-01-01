@@ -1,4 +1,4 @@
-FROM node:26-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /site
 COPY shared/ /shared/
 COPY example-site/package.json example-site/package-lock.json ./
@@ -8,7 +8,7 @@ COPY example-site/src ./src
 COPY example-site/server ./server
 RUN npm run build
 
-FROM node:26-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS runtime
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
 WORKDIR /site
 COPY shared/ /shared/
 COPY --from=build /site/dist ./dist
